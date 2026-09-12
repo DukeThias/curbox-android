@@ -28,6 +28,7 @@ import neth.iecal.curbox.blockers.KeywordBlocker
 import neth.iecal.curbox.blockers.ReelBlocker
 import neth.iecal.curbox.data.db.AppDatabase
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
+import neth.iecal.curbox.data.models.LatinVocabWordBank
 import neth.iecal.curbox.databinding.DialogWarningOverlayBinding
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.FocusGoalProgress
@@ -59,6 +60,9 @@ class WarningActivity : AppCompatActivity() {
     private var scannedValidDuration = -1L
     private var adaptiveMathChallenge: AdaptiveMathChallenge? = null
     private var isAdaptiveMathComplete = false
+    private var latinVocabChallenge: LatinVocabChallenge? = null
+    private var isLatinVocabComplete = false
+    private var selectedLatinVocabChoiceId: Int? = null
     private var isFocusGoalRequired = false
     private var isFocusGoalVerified = true
     private var isPrimaryUnlockActionReady = false
@@ -256,6 +260,8 @@ class WarningActivity : AppCompatActivity() {
                                     warningScreenConfig.adaptiveMathQuestionCount,
                                     warningScreenConfig.adaptiveMathStartingLevel
                                 )
+                            } else if (warningScreenConfig.isLatinVocabRequirementEnabled) {
+                                setupLatinVocabChallenge(warningScreenConfig.latinVocabQuestionCount)
                             } else if (warningScreenConfig.isQrUnlockRequirementEnabled && !isQrScanned) {
                                 button.text = getString(R.string.warning_scan_qr_code)
                                 setPrimaryUnlockActionReady(true)
@@ -314,6 +320,13 @@ class WarningActivity : AppCompatActivity() {
                 !isAdaptiveMathComplete
             ) {
                 submitAdaptiveMathAnswer()
+                return@setOnClickListener
+            }
+
+            if (warningScreenConfig.isLatinVocabRequirementEnabled &&
+                !isLatinVocabComplete
+            ) {
+                submitLatinVocabAnswer()
                 return@setOnClickListener
             }
 
@@ -507,6 +520,169 @@ class WarningActivity : AppCompatActivity() {
             challenge.requiredAnswers
         )
         binding.mathProblem.text = challenge.currentProblem.expression
+    }
+
+    private fun setupLatinVocabChallenge(questionCount: Int) {
+        binding.latinVocabProgress.visibility = View.VISIBLE
+        binding.latinVocabWord.visibility = View.VISIBLE
+        setPrimaryUnlockActionReady(false)
+        binding.btnProceed.setText(R.string.warning_latin_vocab_check_answer)
+        binding.latinVocabInputEdit.doAfterTextChanged {
+            binding.latinVocabInputLayout.error = null
+        }
+        binding.latinVocabInputEdit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                binding.btnProceed.performClick()
+                true
+            } else {
+                false
+            }
+        }
+
+        val required = questionCount.coerceIn(MIN_LATIN_VOCAB_QUESTIONS, MAX_LATIN_VOCAB_QUESTIONS)
+        lifecycleScope.launch {
+            val (wordBank, boxes) = withContext(Dispatchers.IO) {
+                val bank = LatinVocabWordBank.get(applicationContext)
+                val progress = AppDatabase.getInstance(applicationContext)
+                    .latinVocabProgressDao()
+                    .getAll()
+                    .associate { it.wordId to it.box }
+                bank to progress
+            }
+            val challenge = LatinVocabChallenge(
+                wordBank = wordBank,
+                progress = boxes,
+                requiredAnswers = required
+            )
+            latinVocabChallenge = challenge
+            setPrimaryUnlockActionReady(true)
+            showLatinVocabQuestion(challenge)
+        }
+    }
+
+    private fun showLatinVocabQuestion(challenge: LatinVocabChallenge) {
+        binding.latinVocabProgress.text = getString(
+            R.string.warning_latin_vocab_progress,
+            challenge.solvedCount,
+            challenge.requiredAnswers
+        )
+        val question = challenge.currentQuestion
+        binding.latinVocabWord.text = question.word.latein
+        selectedLatinVocabChoiceId = null
+
+        binding.latinVocabConfirmHint.visibility = View.GONE
+        binding.latinVocabChoicesContainer.visibility = View.GONE
+        binding.latinVocabInputLayout.visibility = View.GONE
+
+        val choiceButtons = listOf(
+            binding.latinVocabChoice0,
+            binding.latinVocabChoice1,
+            binding.latinVocabChoice2,
+            binding.latinVocabChoice3
+        )
+
+        when (question.phase) {
+            LatinVocabPhase.CONFIRM -> {
+                binding.latinVocabConfirmHint.visibility = View.VISIBLE
+                binding.latinVocabConfirmHint.text = question.word.bedeutung
+                binding.btnProceed.setText(R.string.warning_latin_vocab_confirm)
+            }
+            LatinVocabPhase.MULTIPLE_CHOICE -> {
+                binding.latinVocabChoicesContainer.visibility = View.VISIBLE
+                binding.btnProceed.setText(R.string.warning_latin_vocab_check_answer)
+                choiceButtons.forEachIndexed { index, button ->
+                    val choice = question.choices.getOrNull(index)
+                    if (choice == null) {
+                        button.visibility = View.GONE
+                        return@forEachIndexed
+                    }
+                    button.visibility = View.VISIBLE
+                    button.text = choice.bedeutung
+                    button.alpha = 0.6f
+                    button.setOnClickListener {
+                        selectedLatinVocabChoiceId = choice.id
+                        choiceButtons.forEach { it.alpha = 0.6f }
+                        button.alpha = 1f
+                    }
+                }
+            }
+            LatinVocabPhase.FREE_TEXT -> {
+                binding.latinVocabInputLayout.visibility = View.VISIBLE
+                binding.latinVocabInputEdit.text?.clear()
+                binding.btnProceed.setText(R.string.warning_latin_vocab_check_answer)
+            }
+        }
+    }
+
+    private fun submitLatinVocabAnswer() {
+        val challenge = latinVocabChallenge ?: return
+        val question = challenge.currentQuestion
+        val answeredWordId = question.word.id
+
+        val result = when (question.phase) {
+            LatinVocabPhase.CONFIRM -> challenge.acknowledge()
+            LatinVocabPhase.MULTIPLE_CHOICE -> {
+                val choiceId = selectedLatinVocabChoiceId
+                if (choiceId == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.warning_latin_vocab_choice_required,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return
+                }
+                challenge.submitChoice(choiceId)
+            }
+            LatinVocabPhase.FREE_TEXT -> {
+                val answer = binding.latinVocabInputEdit.text?.toString()?.trim().orEmpty()
+                if (answer.isEmpty()) {
+                    binding.latinVocabInputLayout.error =
+                        getString(R.string.warning_latin_vocab_answer_required)
+                    return
+                }
+                challenge.submitText(answer)
+            }
+        }
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            AppDatabase.getInstance(applicationContext)
+                .latinVocabProgressDao()
+                .recordAnswer(
+                    wordId = answeredWordId,
+                    newBox = result.newBoxForWord,
+                    wasCorrect = result.wasCorrect,
+                    seenAt = System.currentTimeMillis()
+                )
+        }
+
+        if (result.isComplete) {
+            isLatinVocabComplete = true
+            binding.latinVocabWord.visibility = View.GONE
+            binding.latinVocabConfirmHint.visibility = View.GONE
+            binding.latinVocabChoicesContainer.visibility = View.GONE
+            binding.latinVocabInputLayout.visibility = View.GONE
+            binding.latinVocabProgress.text = getString(
+                R.string.warning_latin_vocab_progress,
+                result.solvedCount,
+                challenge.requiredAnswers
+            )
+            binding.btnProceed.setText(R.string.proceed)
+            return
+        }
+
+        if (!result.wasCorrect) {
+            when (question.phase) {
+                LatinVocabPhase.FREE_TEXT -> binding.latinVocabInputLayout.error =
+                    getString(R.string.warning_latin_vocab_incorrect)
+                LatinVocabPhase.MULTIPLE_CHOICE -> Toast.makeText(
+                    this,
+                    R.string.warning_latin_vocab_incorrect,
+                    Toast.LENGTH_SHORT
+                ).show()
+                LatinVocabPhase.CONFIRM -> Unit
+            }
+        }
+        showLatinVocabQuestion(challenge)
     }
 
     private fun setPrimaryUnlockActionReady(isReady: Boolean) {
@@ -714,6 +890,8 @@ class WarningActivity : AppCompatActivity() {
         const val MAX_ADAPTIVE_MATH_QUESTIONS = 10
         const val MIN_ADAPTIVE_MATH_LEVEL = 1
         const val MAX_ADAPTIVE_MATH_LEVEL = 10
+        const val MIN_LATIN_VOCAB_QUESTIONS = 1
+        const val MAX_LATIN_VOCAB_QUESTIONS = 10
         const val MIN_FOCUS_GOAL_MINUTES = 15
         const val MAX_FOCUS_GOAL_MINUTES = 24 * 60
     }

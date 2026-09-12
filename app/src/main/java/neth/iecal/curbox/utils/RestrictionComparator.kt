@@ -269,6 +269,12 @@ object RestrictionComparator {
             else -> n.adaptiveMathStartingLevel.coerceIn(1, 10) >=
                 o.adaptiveMathStartingLevel.coerceIn(1, 10)
         }
+        val latinVocabOk = !o.isLatinVocabRequirementEnabled || n.isLatinVocabRequirementEnabled
+        val latinVocabQuestionCountOk = when {
+            !o.isLatinVocabRequirementEnabled || !n.isLatinVocabRequirementEnabled -> true
+            else -> n.latinVocabQuestionCount.coerceAtLeast(1) >=
+                o.latinVocabQuestionCount.coerceAtLeast(1)
+        }
         val focusGoalOk = when {
             o.isFocusGoalRequirementEnabled && !n.isFocusGoalRequirementEnabled -> false
             o.isFocusGoalRequirementEnabled && n.isFocusGoalRequirementEnabled ->
@@ -286,6 +292,7 @@ object RestrictionComparator {
             proceedDisabledOk && dialogHiddenOk &&
             proceedDelayOk && vibrateOk && proceedLimitOk && qrOk && nfcOk && typingOk && intentOk &&
             adaptiveMathOk && adaptiveMathQuestionCountOk && adaptiveMathStartingLevelOk &&
+            latinVocabOk && latinVocabQuestionCountOk &&
             focusGoalOk && intentMinLengthOk
     }
 

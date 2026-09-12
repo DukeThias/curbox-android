@@ -85,6 +85,11 @@ internal class WarningConfigFormController(
             .coerceAtMost(MAX_MATH_LEVEL.toFloat())
         updateMathStartingLevelInput(mathStartingLevel.toLong())
 
+        val latinVocabQuestionCount = config.latinVocabQuestionCount.coerceAtLeast(MIN_LATIN_VOCAB_QUESTIONS)
+        binding.latinVocabQuestionCountSlider.value = latinVocabQuestionCount.toFloat()
+            .coerceAtMost(MAX_LATIN_VOCAB_QUESTIONS.toFloat())
+        updateLatinVocabQuestionCountInput(latinVocabQuestionCount.toLong())
+
         val focusGoalMinutes = config.focusGoalRequiredMinutes.coerceAtLeast(MIN_FOCUS_MINUTES)
         binding.focusGoalMinutesSlider.value = focusGoalMinutes.toFloat()
             .coerceAtMost(MAX_FOCUS_MINUTES.toFloat())
@@ -219,6 +224,12 @@ internal class WarningConfigFormController(
             updateInput = ::updateMathStartingLevelInput
         )
         setupNumericInput(
+            binding.latinVocabQuestionCountSlider,
+            binding.latinVocabQuestionCountInput,
+            binding.latinVocabQuestionCountInputLayout,
+            updateInput = ::updateLatinVocabQuestionCountInput
+        )
+        setupNumericInput(
             binding.focusGoalMinutesSlider,
             binding.focusGoalMinutesInput,
             binding.focusGoalMinutesInputLayout,
@@ -273,6 +284,8 @@ internal class WarningConfigFormController(
             isAdaptiveMathRequirementEnabled = flags.isAdaptiveMathRequirementEnabled,
             adaptiveMathQuestionCount = numericInputValue(binding.mathQuestionCountInput).toInt(),
             adaptiveMathStartingLevel = numericInputValue(binding.mathStartingLevelInput).toInt(),
+            isLatinVocabRequirementEnabled = flags.isLatinVocabRequirementEnabled,
+            latinVocabQuestionCount = numericInputValue(binding.latinVocabQuestionCountInput).toInt(),
             isFocusGoalRequirementEnabled = binding.focusGoalRequirementSwitch.isChecked,
             focusGoalGroupId = if (binding.focusGoalRequirementSwitch.isChecked) {
                 selectedFocusGroupId
@@ -400,6 +413,11 @@ internal class WarningConfigFormController(
                 binding.mathStartingLevelInputLayout
             ),
             NumericInput(
+                binding.latinVocabQuestionCountSlider,
+                binding.latinVocabQuestionCountInput,
+                binding.latinVocabQuestionCountInputLayout
+            ),
+            NumericInput(
                 binding.focusGoalMinutesSlider,
                 binding.focusGoalMinutesInput,
                 binding.focusGoalMinutesInputLayout
@@ -455,6 +473,7 @@ internal class WarningConfigFormController(
         binding.nfcSetupContainer.isVisible = false
         binding.typingSetupContainer.isVisible = false
         binding.mathSetupContainer.isVisible = false
+        binding.latinVocabSetupContainer.isVisible = false
     }
 
     private fun updateSecondaryDropdown(challengeIndex: Int) {
@@ -497,7 +516,8 @@ internal class WarningConfigFormController(
             WarningUnlockSelectionMapper.NO_EFFORT_INDEX ->
                 secondaryIndex == WarningUnlockSelectionMapper.FIXED_TIME_INDEX
             WarningUnlockSelectionMapper.EFFORT_INDEX ->
-                secondaryIndex == 1 || secondaryIndex == 2 || secondaryIndex == 4
+                secondaryIndex == 1 || secondaryIndex == 2 || secondaryIndex == 4 ||
+                    secondaryIndex == 5
             else -> false
         }
         binding.timingContainer.isVisible = !isOnEachOpenEnabled() && usesSharedTiming
@@ -519,6 +539,9 @@ internal class WarningConfigFormController(
         binding.mathSetupContainer.isVisible =
             challengeIndex == WarningUnlockSelectionMapper.EFFORT_INDEX &&
                 secondaryIndex == 4
+        binding.latinVocabSetupContainer.isVisible =
+            challengeIndex == WarningUnlockSelectionMapper.EFFORT_INDEX &&
+                secondaryIndex == 5
     }
 
     private fun selectedChallengeIndex(): Int {
@@ -619,6 +642,10 @@ internal class WarningConfigFormController(
         setNumericInputValue(binding.mathStartingLevelInput, value)
     }
 
+    private fun updateLatinVocabQuestionCountInput(value: Long) {
+        setNumericInputValue(binding.latinVocabQuestionCountInput, value)
+    }
+
     private fun updateFocusGoalMinutesInput(value: Long) {
         setNumericInputValue(binding.focusGoalMinutesInput, value)
     }
@@ -652,6 +679,8 @@ internal class WarningConfigFormController(
         const val MAX_MATH_QUESTIONS = 10
         const val MIN_MATH_LEVEL = 1
         const val MAX_MATH_LEVEL = 10
+        const val MIN_LATIN_VOCAB_QUESTIONS = 1
+        const val MAX_LATIN_VOCAB_QUESTIONS = 10
         const val MIN_FOCUS_MINUTES = 15
         const val MAX_FOCUS_MINUTES = 24 * 60
     }

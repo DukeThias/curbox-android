@@ -23,6 +23,8 @@ data class AppBlockerWarningScreenConfig(
     val isAdaptiveMathRequirementEnabled: Boolean = false,
     val adaptiveMathQuestionCount: Int = 3,
     val adaptiveMathStartingLevel: Int = 3,
+    val isLatinVocabRequirementEnabled: Boolean = false,
+    val latinVocabQuestionCount: Int = 5,
     val isFocusGoalRequirementEnabled: Boolean = false,
     val focusGoalGroupId: String = "",
     val focusGoalRequiredMinutes: Int = 60,
